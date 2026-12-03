@@ -42,8 +42,11 @@ export class InfallEffect {
 	readonly group = new THREE.Group();
 
 	private readonly duration: number;
-	private readonly radius: number;
+	private readonly startPosition: THREE.Vector3;
+	private readonly startRadius: number;
+	private readonly startTheta: number;
 	private readonly startY: number;
+	private readonly horizonRadius: number;
 	private theta: number;
 	private progress = 0;
 	private sinceSpawn = 0;
@@ -60,9 +63,14 @@ export class InfallEffect {
 
 	constructor(seed: InfallSeed, duration = 0.72) {
 		this.duration = Math.max(0.2, duration);
-		this.radius = Math.max(2.6, Math.hypot(seed.position.x, seed.position.z));
+		// Preserve the exact local-space origin of the clicked note. Do not snap
+		// notes near the horizon to an arbitrary minimum radius/angle.
+		this.startPosition = seed.position.clone();
+		this.startRadius = Math.hypot(seed.position.x, seed.position.z);
+		this.startTheta = Math.atan2(seed.position.z, seed.position.x);
 		this.startY = seed.position.y;
-		this.theta = Math.atan2(seed.position.z, seed.position.x);
+		this.horizonRadius = 2.4;
+		this.theta = this.startTheta;
 		this.color.setHex(seed.color);
 		this.startColor.setHex(seed.color);
 
@@ -79,6 +87,7 @@ export class InfallEffect {
 				}),
 			);
 			sprite.scale.setScalar(0.001);
+			sprite.position.copy(seed.position);
 			this.sprites.push(sprite);
 			this.ages.push(TRAIL_LIFE);
 			this.group.add(sprite);
@@ -88,13 +97,13 @@ export class InfallEffect {
 			new THREE.SphereGeometry(0.8, 20, 14),
 			new THREE.MeshBasicMaterial({ color: GOLD, transparent: true }),
 		);
-		this.head.position.copy(seed.position);
+		this.head.position.copy(this.startPosition);
 		this.group.add(this.head);
 
 		this.halo = new THREE.Sprite(
 			new THREE.SpriteMaterial({ map, color: GOLD, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false }),
 		);
-		this.halo.position.copy(seed.position);
+		this.halo.position.copy(this.startPosition);
 		this.group.add(this.halo);
 
 		this.ring = new THREE.Mesh(
@@ -134,8 +143,10 @@ export class InfallEffect {
 		this.progress = Math.min(1, this.progress + dt / this.duration);
 		const t = this.progress;
 
-		const r = 2.4 + (this.radius - 2.4) * Math.pow(1 - t, 1.45);
-		const dTheta = (900 / (r * r)) * (dt / this.duration);
+		// Start at `startRadius`, not a forced minimum radius. Ease into the
+		// horizon afterward; angular motion starts from the note's own angle.
+		const r = this.horizonRadius + (this.startRadius - this.horizonRadius) * Math.pow(1 - t, 1.45);
+		const dTheta = (900 / Math.max(r * r, 0.0001)) * (dt / this.duration);
 		this.theta += Math.min(dTheta, 1.2);
 		const y = this.startY * Math.pow(1 - t, 1.9);
 		const position = this.currentPos.set(r * Math.cos(this.theta), y, r * Math.sin(this.theta));

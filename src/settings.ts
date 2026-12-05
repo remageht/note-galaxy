@@ -31,6 +31,8 @@ export interface NoteGalaxySettings {
 	filterMode: "include" | "exclude";
 	/** Show the filter panel on the graph view. */
 	showFilterPanel: boolean;
+	/** Last plugin version the changelog was shown for. */
+	lastSeenVersion: string;
 }
 
 export const DEFAULT_SETTINGS: NoteGalaxySettings = {
@@ -56,6 +58,7 @@ export const DEFAULT_SETTINGS: NoteGalaxySettings = {
 	filterTypes: [],
 	filterMode: "include",
 	showFilterPanel: true,
+	lastSeenVersion: "",
 };
 
 export class NoteGalaxySettingTab extends PluginSettingTab {
@@ -231,6 +234,9 @@ export class NoteGalaxySettingTab extends PluginSettingTab {
 				break;
 			case "showFilterPanel":
 				settings.showFilterPanel = Boolean(value);
+				break;
+			case "lastSeenVersion":
+				settings.lastSeenVersion = String(value ?? "");
 				break;
 			default:
 				break;

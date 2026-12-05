@@ -109,6 +109,9 @@ const zhCN: Strings = {
 	filterByTag: "Tag",
 	filterByType: "Celestial type",
 	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+	changelogTitle: "What’s new",
+	changelogClose: "Close",
+	changelogVersion: "Version",
 
 	noteCount: (n) => `${n} 条笔记`,
 	linkCount: (n) => `${n} 条链接`,

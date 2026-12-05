@@ -117,6 +117,9 @@ const uk: Strings = {
 	filterByTag: "Tag",
 	filterByType: "Celestial type",
 	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+	changelogTitle: "What’s new",
+	changelogClose: "Close",
+	changelogVersion: "Version",
 
 	noteCount: (n) => plural(n, "замітка", "замітки", "заміток"),
 	linkCount: (n) => plural(n, "зв'язок", "зв'язки", "зв'язків"),

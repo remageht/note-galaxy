@@ -109,6 +109,9 @@ const fr: Strings = {
 	filterByTag: "Tag",
 	filterByType: "Celestial type",
 	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+	changelogTitle: "What’s new",
+	changelogClose: "Close",
+	changelogVersion: "Version",
 
 	noteCount: (n) => `${n} note${n > 1 ? "s" : ""}`,
 	linkCount: (n) => `${n} lien${n > 1 ? "s" : ""}`,

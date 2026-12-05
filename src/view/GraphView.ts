@@ -86,6 +86,9 @@ export class NoteGalaxyView extends ItemView {
 	private filterTypes = new Set<CelestialType>();
 	private filterVisible = false;
 
+	// Changelog modal
+	private changelogEl: HTMLDivElement | null = null;
+
 	private readonly clock = new THREE.Clock();
 	private readonly raycaster = new THREE.Raycaster();
 	private readonly pointer = new THREE.Vector2();
@@ -146,6 +149,7 @@ export class NoteGalaxyView extends ItemView {
 		this.buildFilterPanel();
 		this.initScene();
 		this.rebuild();
+		this.showChangelogIfNeeded();
 		this.attachEvents();
 		this.startLoop();
 	}
@@ -385,13 +389,68 @@ export class NoteGalaxyView extends ItemView {
 		this.updateFilterPanel(this.lastGraph);
 	}
 
+	private showChangelogIfNeeded(): void {
+		const currentVersion = this.plugin.manifest.version;
+		if (this.plugin.settings.lastSeenVersion === currentVersion) return;
+		this.showChangelogModal(currentVersion);
+	}
+
+	private showChangelogModal(version: string): void {
+		const s = t();
+		if (this.changelogEl) this.changelogEl.remove();
+
+		const overlay = this.root.createDiv({ cls: "ng-changelog-overlay" });
+		this.changelogEl = overlay;
+
+		const card = overlay.createDiv({ cls: "ng-changelog-card" });
+
+		const header = card.createDiv({ cls: "ng-changelog-header" });
+		header.createSpan({ cls: "ng-changelog-title", text: s.changelogTitle });
+		header.createSpan({ cls: "ng-changelog-version", text: `${s.changelogVersion} ${version}` });
+
+		const closeBtn = header.createEl("button", { cls: "ng-changelog-close", text: "×" });
+		closeBtn.title = s.changelogClose;
+		closeBtn.setAttribute("aria-label", s.changelogClose);
+		closeBtn.addEventListener("click", () => this.closeChangelog());
+
+		const body = card.createDiv({ cls: "ng-changelog-body" });
+
+		// Changelog for the current release. Update this block for each new version.
+		const changes = [
+			"• Changelog popup on plugin update (this window)",
+			"• Cursor fixed: grabbing state only while the mouse button is held",
+			"• Graph filters: folders, tags and celestial types with include/exclude mode",
+			"• Filter panel on the graph view with per-category chips",
+		];
+
+		for (const line of changes) {
+			body.createDiv({ cls: "ng-changelog-item", text: line });
+		}
+
+		overlay.addEventListener("click", (event) => {
+			if (event.target === overlay) this.closeChangelog();
+		});
+
+		this.root.appendChild(overlay);
+	}
+
+	private closeChangelog(): void {
+		if (!this.changelogEl) return;
+		this.changelogEl.remove();
+		this.changelogEl = null;
+		this.plugin.settings.lastSeenVersion = this.plugin.manifest.version;
+		void this.plugin.saveSettings();
+	}
+
 	private attachEvents(): void {
 		this.registerDomEvent(this.canvas, "pointermove", (event) => this.handlePointerMove(event));
 		this.registerDomEvent(this.canvas, "pointerdown", (event) => {
+			this.canvas.classList.add("is-dragging");
 			this.downPoint = { x: event.clientX, y: event.clientY };
 		});
 		this.registerDomEvent(this.canvas, "pointerup", (event) => this.handlePointerUp(event));
 		this.registerDomEvent(this.canvas, "pointerleave", () => {
+			this.canvas.classList.remove("is-dragging");
 			this.notes?.setHovered(-1);
 			this.canvas.toggleClass("is-hover-node", false);
 		});
@@ -729,6 +788,7 @@ export class NoteGalaxyView extends ItemView {
 
 	private handlePointerUp(event: PointerEvent): void {
 		const start = this.downPoint;
+		this.canvas.classList.remove("is-dragging");
 		this.downPoint = null;
 		if (!start || !this.notes) return;
 		if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;

@@ -104,6 +104,20 @@ const pl: Strings = {
 	whenDays: (n) => `${n} dn.`,
 	whenMonths: (n) => `${n} mies.`,
 
+	filterTitle: "Filters",
+	filterReset: "Reset filters",
+	filterAll: "All",
+	filterFolders: "Folders",
+	filterTags: "Tags",
+	filterTypes: "Types",
+	filterMode: "Filter mode",
+	filterModeInclude: "Show only selected",
+	filterModeExclude: "Hide selected",
+	filterByFolder: "Folder",
+	filterByTag: "Tag",
+	filterByType: "Celestial type",
+	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+
 	noteCount: (n) => plural(n, "notatka", "notatki", "notatek"),
 	linkCount: (n) => plural(n, "połączenie", "połączenia", "połączeń"),
 };

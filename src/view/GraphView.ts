@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type NoteGalaxyPlugin from "../main";
-import { buildGraph, VaultGraph } from "../data/graph";
+import { buildGraph, VaultGraph, filterGraph, GraphFilter } from "../data/graph";
 import { layout3d } from "../data/layout";
 import { BlackHole } from "../scene/blackhole";
 import { NoteCloud } from "../scene/notes";
@@ -16,6 +16,7 @@ import { PulseCloud } from "../scene/pulses";
 import { Dashboard, iconButton } from "../ui/dashboard";
 import { loadVaultQuotes } from "../ui/quotes";
 import { t } from "../i18n";
+import type { CelestialType } from "../data/graph";
 
 export const VIEW_TYPE = "note-galaxy-view";
 
@@ -77,6 +78,14 @@ export class NoteGalaxyView extends ItemView {
 	private activeFolder: string | null = null;
 	private lastGraph: VaultGraph | null = null;
 
+	// Filter state (live on the graph view)
+	private filterPanel: HTMLDivElement | null = null;
+	private filterChipContainer: HTMLDivElement | null = null;
+	private filterFolders = new Set<string>();
+	private filterTags = new Set<string>();
+	private filterTypes = new Set<CelestialType>();
+	private filterVisible = false;
+
 	private readonly clock = new THREE.Clock();
 	private readonly raycaster = new THREE.Raycaster();
 	private readonly pointer = new THREE.Vector2();
@@ -134,6 +143,7 @@ export class NoteGalaxyView extends ItemView {
 		this.dashboard.setVisible(this.plugin.settings.showDashboard);
 
 		this.buildToolbar();
+		this.buildFilterPanel();
 		this.initScene();
 		this.rebuild();
 		this.attachEvents();
@@ -197,12 +207,182 @@ export class NoteGalaxyView extends ItemView {
 				() => this.toggleFocalHovered(),
 			],
 			["layout-dashboard", () => t().commandOpenDashboard, () => void this.plugin.activateDashboardView()],
+			["filter", () => t().filterTitle, () => this.toggleFilterPanel()],
 		];
 		for (const [icon, title, action] of tools) {
 			const button = iconButton(icon, title(), action);
 			this.toolbarButtons.push({ el: button, title });
 			toolbar.appendChild(button);
 		}
+	}
+
+	private buildFilterPanel(): void {
+		const s = t();
+		this.filterPanel = this.root.createDiv({ cls: "ng-filter-panel is-hidden" });
+
+		const header = this.filterPanel.createDiv({ cls: "ng-filter-header" });
+		header.createSpan({ cls: "ng-filter-title", text: s.filterTitle });
+
+		const resetBtn = header.createEl("button", { cls: "ng-filter-reset", text: s.filterReset });
+		resetBtn.addEventListener("click", () => this.clearFilters());
+
+		const modeRow = this.filterPanel.createDiv({ cls: "ng-filter-row" });
+		modeRow.createSpan({ cls: "ng-filter-label", text: s.filterMode });
+		const modeBtn = modeRow.createEl("button", { cls: "ng-chip ng-chip-toggle" });
+		const refreshModeBtn = (): void => {
+			const inc = this.plugin.settings.filterMode === "include";
+			modeBtn.textContent = inc ? s.filterModeInclude : s.filterModeExclude;
+			modeBtn.classList.toggle("is-active", !inc);
+		};
+		refreshModeBtn();
+		modeBtn.addEventListener("click", () => {
+			const next = this.plugin.settings.filterMode === "include" ? "exclude" : "include";
+			this.plugin.settings.filterMode = next;
+			void this.plugin.saveSettings();
+			refreshModeBtn();
+			this.applyFilters();
+		});
+
+		this.filterChipContainer = this.filterPanel.createDiv({ cls: "ng-filter-chips" });
+
+		this.root.appendChild(this.filterPanel);
+		this.filterPanel.classList.toggle("is-hidden", !this.plugin.settings.showFilterPanel);
+	}
+
+	private toggleFilterPanel(): void {
+		this.filterVisible = !this.filterVisible;
+		if (this.filterPanel) {
+			this.filterPanel.classList.toggle("is-hidden", !this.filterVisible);
+		}
+		if (this.filterVisible && this.lastGraph) {
+			this.updateFilterPanel(this.lastGraph);
+		}
+	}
+
+	private clearFilters(): void {
+		this.filterFolders.clear();
+		this.filterTags.clear();
+		this.filterTypes.clear();
+		this.applyFilters();
+		this.updateFilterPanel(this.lastGraph);
+	}
+
+	private setFilterChipActive(el: HTMLButtonElement, active: boolean): void {
+		el.classList.toggle("is-active", active);
+	}
+
+	private updateFilterPanel(graph: VaultGraph | null): void {
+		if (!this.filterChipContainer || !graph) return;
+		this.filterChipContainer.empty();
+		const s = t();
+
+		const addSection = (title: string, items: { label: string; value: string; count: number }[], set: Set<string>, onToggle: (value: string) => void): void => {
+			if (items.length === 0) return;
+			const sec = this.filterChipContainer!.createDiv({ cls: "ng-filter-section" });
+			sec.createSpan({ cls: "ng-filter-section-title", text: title });
+			const chips = sec.createDiv({ cls: "ng-chips" });
+
+			const allBtn = chips.createEl("button", { cls: "ng-chip", text: s.filterAll });
+			allBtn.classList.toggle("is-active", set.size === 0);
+			allBtn.addEventListener("click", () => {
+				set.clear();
+				onToggle("");
+				this.applyFilters();
+				this.updateFilterPanel(graph);
+			});
+			chips.appendChild(allBtn);
+
+			for (const { label, value, count } of items) {
+				const chip = chips.createEl("button", { cls: "ng-chip" });
+				const active = set.has(value);
+				chip.classList.toggle("is-active", active);
+				chip.textContent = label;
+				const cnt = chips.ownerDocument.createElement("span");
+				cnt.textContent = ` (${count})`;
+				cnt.className = "ng-chip-count";
+				chip.appendChild(cnt);
+				chip.title = `${label} — ${count}`;
+				chip.addEventListener("click", () => {
+					if (active) {
+						set.delete(value);
+					} else {
+						set.add(value);
+					}
+					onToggle(value);
+					this.applyFilters();
+					this.updateFilterPanel(graph);
+				});
+				chips.appendChild(chip);
+			}
+		};
+
+		// Folders
+		const folderItems = graph.folders.map((f) => ({ label: f.name, value: f.name, count: f.count }));
+		addSection(s.filterFolders, folderItems, this.filterFolders, (v) => {});
+
+		// Types (celestial)
+		const typeItems = [
+			{ label: s.bodyStar, value: "star", count: graph.nodes.filter((n) => n.celestialType === "star").length },
+			{ label: s.bodyGasGiant, value: "gas_giant", count: graph.nodes.filter((n) => n.celestialType === "gas_giant").length },
+			{ label: s.bodyPlanet, value: "planet", count: graph.nodes.filter((n) => n.celestialType === "planet").length },
+			{ label: s.bodyAsteroid, value: "asteroid", count: graph.nodes.filter((n) => n.celestialType === "asteroid").length },
+		].filter((t) => t.count > 0);
+		addSection(s.filterTypes, typeItems, this.filterTypes, (v) => {});
+
+		// Tags (from node.tags across all nodes)
+		const tagCounts = new Map<string, number>();
+		for (const node of graph.nodes) {
+			if (node.kind === "tag") continue;
+			for (const tag of node.tags) {
+				tagCounts.set(tag, (tagCounts.get(tag) ?? 0) + 1);
+			}
+		}
+		const tagItems = [...tagCounts.entries()]
+			.sort((a, b) => b[1] - a[1])
+			.slice(0, 30)
+			.map(([tag, count]) => ({ label: `#${tag}`, value: tag, count }));
+		addSection(s.filterTags, tagItems, this.filterTags, (v) => {});
+	}
+
+	private applyFilters(): void {
+		if (!this.lastGraph) return;
+		const f: GraphFilter = {
+			folders: this.filterFolders,
+			tags: this.filterTags,
+			types: this.filterTypes,
+			mode: this.plugin.settings.filterMode,
+		};
+		const filtered = filterGraph(this.lastGraph, f);
+
+		if (this.notes) {
+			this.scene.remove(this.notes.group);
+			this.notes.dispose();
+			this.notes = null;
+		}
+		layout3d(filtered.nodes, filtered.links, {
+			minRadius: 16,
+			maxRadius: 42,
+			activityBias: this.plugin.settings.activityLayout ? 1 : 0,
+		});
+
+		this.notes = new NoteCloud(filtered.nodes, filtered.links, this.plugin.settings.nodeScale, this.plugin.settings.orbitalMotion);
+		this.notes.setFolderFilter(this.activeFolder);
+		this.scene.add(this.notes.group);
+
+		if (this.pulses) {
+			this.scene.remove(this.pulses.group);
+			this.pulses.dispose();
+			this.pulses = null;
+		}
+		if (this.plugin.settings.linkPulses) {
+			this.pulses = new PulseCloud(filtered.links);
+			this.scene.add(this.pulses.group);
+		}
+
+		this.updateJets();
+		this.buildLabels();
+		this.refreshDashboard(filtered);
+		this.updateFilterPanel(this.lastGraph);
 	}
 
 	private attachEvents(): void {
@@ -266,16 +446,26 @@ export class NoteGalaxyView extends ItemView {
 			this.plugin.settings.maxNodes,
 			this.plugin.settings.includeTags,
 		);
-		layout3d(graph.nodes, graph.links, {
+
+		// Apply live filters (folders / tags / celestial types / include-exclude mode).
+		const f: GraphFilter = {
+			folders: this.filterFolders,
+			tags: this.filterTags,
+			types: this.filterTypes,
+			mode: this.plugin.settings.filterMode,
+		};
+		const filtered = filterGraph(graph, f);
+		this.lastGraph = graph;
+
+		layout3d(filtered.nodes, filtered.links, {
 			minRadius: 16,
 			maxRadius: 42,
 			activityBias: this.plugin.settings.activityLayout ? 1 : 0,
 		});
-		this.lastGraph = graph;
 		this.activityLayoutApplied = this.plugin.settings.activityLayout;
 		this.hubIndex = -1;
-		for (let i = 0; i < graph.nodes.length; i++) {
-			if (this.hubIndex < 0 || graph.nodes[i].degree > graph.nodes[this.hubIndex].degree) this.hubIndex = i;
+		for (let i = 0; i < filtered.nodes.length; i++) {
+			if (this.hubIndex < 0 || filtered.nodes[i].degree > filtered.nodes[this.hubIndex].degree) this.hubIndex = i;
 		}
 
 		if (this.notes) {
@@ -285,8 +475,8 @@ export class NoteGalaxyView extends ItemView {
 		}
 
 		this.notes = new NoteCloud(
-			graph.nodes,
-			graph.links,
+			filtered.nodes,
+			filtered.links,
 			this.plugin.settings.nodeScale,
 			this.plugin.settings.orbitalMotion,
 		);
@@ -299,14 +489,15 @@ export class NoteGalaxyView extends ItemView {
 			this.pulses = null;
 		}
 		if (this.plugin.settings.linkPulses) {
-			this.pulses = new PulseCloud(graph.links);
+			this.pulses = new PulseCloud(filtered.links);
 			this.scene.add(this.pulses.group);
 		}
 
 		this.updateJets();
 
 		this.buildLabels();
-		this.refreshDashboard(graph);
+		this.refreshDashboard(filtered);
+		this.updateFilterPanel(graph);
 	}
 
 	/** The best-connected note powers the quasar; below a few links it stays dark. */
@@ -646,6 +837,9 @@ export class NoteGalaxyView extends ItemView {
 		}
 		this.dashboard.setVisible(this.plugin.settings.showDashboard);
 		this.dashboard.relocalize();
+		if (this.filterPanel) {
+			this.filterPanel.classList.toggle("is-hidden", !this.plugin.settings.showFilterPanel || !this.filterVisible);
+		}
 		if (this.noticeEl) this.noticeEl.textContent = t().contextLost;
 		if (this.lastGraph) this.refreshDashboard(this.lastGraph);
 		this.updateJets();

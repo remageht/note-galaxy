@@ -21,6 +21,16 @@ export interface NoteGalaxySettings {
 	nodeScale: number;
 	orbitSpeed: number;
 	maxNodes: number;
+	/** Folder paths to filter by (empty = all folders). */
+	filterFolders: string[];
+	/** Tag names (without #) to filter by (empty = all tags). */
+	filterTags: string[];
+	/** Celestial body types to filter by (empty = all types). */
+	filterTypes: string[];
+	/** "include" shows only selected; "exclude" hides selected. */
+	filterMode: "include" | "exclude";
+	/** Show the filter panel on the graph view. */
+	showFilterPanel: boolean;
 }
 
 export const DEFAULT_SETTINGS: NoteGalaxySettings = {
@@ -41,6 +51,11 @@ export const DEFAULT_SETTINGS: NoteGalaxySettings = {
 	nodeScale: 1,
 	orbitSpeed: 0.6,
 	maxNodes: 1200,
+	filterFolders: [],
+	filterTags: [],
+	filterTypes: [],
+	filterMode: "include",
+	showFilterPanel: true,
 };
 
 export class NoteGalaxySettingTab extends PluginSettingTab {
@@ -150,6 +165,16 @@ export class NoteGalaxySettingTab extends PluginSettingTab {
 				desc: s.settingMaxNodesDesc,
 				control: { key: "maxNodes", type: "slider", min: 100, max: 3000, step: 100 },
 			},
+			{
+				name: s.filterTitle,
+				desc: s.filterModeDesc ?? s.filterMode,
+				control: { key: "filterMode", type: "dropdown", options: { include: s.filterModeInclude, exclude: s.filterModeExclude } },
+			},
+			{
+				name: s.filterMode,
+				desc: s.filterModeDesc ?? "",
+				control: { key: "showFilterPanel", type: "toggle" },
+			},
 		];
 	}
 
@@ -200,6 +225,12 @@ export class NoteGalaxySettingTab extends PluginSettingTab {
 				break;
 			case "maxNodes":
 				settings.maxNodes = Math.round(Number(value));
+				break;
+			case "filterMode":
+				settings.filterMode = value as "include" | "exclude";
+				break;
+			case "showFilterPanel":
+				settings.showFilterPanel = Boolean(value);
 				break;
 			default:
 				break;

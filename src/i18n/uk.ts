@@ -104,6 +104,20 @@ const uk: Strings = {
 	whenDays: (n) => `${n} дн`,
 	whenMonths: (n) => `${n} міс`,
 
+	filterTitle: "Filters",
+	filterReset: "Reset filters",
+	filterAll: "All",
+	filterFolders: "Folders",
+	filterTags: "Tags",
+	filterTypes: "Types",
+	filterMode: "Filter mode",
+	filterModeInclude: "Show only selected",
+	filterModeExclude: "Hide selected",
+	filterByFolder: "Folder",
+	filterByTag: "Tag",
+	filterByType: "Celestial type",
+	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+
 	noteCount: (n) => plural(n, "замітка", "замітки", "заміток"),
 	linkCount: (n) => plural(n, "зв'язок", "зв'язки", "зв'язків"),
 };

@@ -17,6 +17,8 @@ export interface GraphNode {
 	x: number;
 	y: number;
 	z: number;
+	/** Tag names (without #) attached to this note. */
+	tags: string[];
 }
 
 export interface GraphLink {
@@ -166,6 +168,13 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 		const color = project
 			? hueToHex(0.085, 0.85, 0.6 + 0.08 * recency)
 			: hueToHex(folder ? hashHue(folder) : 0.56, 0.62 + 0.14 * recency, 0.56 + 0.12 * recency);
+		const cache = app.metadataCache.getFileCache(file);
+		const nodeTags = new Set<string>();
+		if (cache?.tags) {
+			for (const tag of cache.tags) nodeTags.add(tag.tag.replace(/^#/, "").toLowerCase());
+		}
+		addTags(nodeTags, cache?.frontmatter?.tags);
+		addTags(nodeTags, cache?.frontmatter?.tag);
 
 		let celestialType: CelestialType;
 		let size: number;
@@ -196,6 +205,7 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 			recency,
 			color,
 			size,
+			tags: [...nodeTags].sort(),
 			x: 0,
 			y: 0,
 			z: 0,
@@ -224,6 +234,7 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 			recency: 0.85,
 			color: hueToHex(hashHue(tag), 0.95, 0.68),
 			size: tagSize,
+			tags: [tag],
 			x: 0,
 			y: 0,
 			z: 0,
@@ -284,5 +295,59 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 		totalTags: allTags.size,
 		folders,
 		topHubs,
+	};
+}
+
+export interface GraphFilter {
+	/** Folder paths to keep (empty = all folders). */
+	folders: Set<string>;
+	/** Tag names (without #) to keep (empty = all tags). */
+	tags: Set<string>;
+	/** Celestial body types to keep (empty = all types). */
+	types: Set<CelestialType>;
+	/** "include" keeps only matching nodes; "exclude" removes matching nodes. */
+	mode: "include" | "exclude";
+}
+
+function nodeMatches(node: GraphNode, f: GraphFilter): boolean {
+	const folderMatch = f.folders.size === 0 || f.folders.has(node.folder);
+	const typeMatch = f.types.size === 0 || f.types.has(node.celestialType);
+	const tagMatch = f.tags.size === 0 || node.tags.some((t) => f.tags.has(t));
+
+	if (f.mode === "include") {
+		// Keep node only if it matches every selected category.
+		return folderMatch && typeMatch && tagMatch;
+	}
+	// Exclude: hide the node if it matches ANY selected category.
+	return folderMatch && typeMatch && tagMatch;
+}
+
+/** Returns a new VaultGraph with nodes/links filtered by `f`. */
+export function filterGraph(graph: VaultGraph, f: GraphFilter): VaultGraph {
+	const keep = new Set<number>();
+	for (let i = 0; i < graph.nodes.length; i++) {
+		if (nodeMatches(graph.nodes[i], f)) keep.add(i);
+	}
+	const index = new Map<number, number>();
+	const filteredNodes: GraphNode[] = [];
+	for (let i = 0; i < graph.nodes.length; i++) {
+		if (keep.has(i)) {
+			index.set(i, filteredNodes.length);
+			filteredNodes.push(graph.nodes[i]);
+		}
+	}
+	const filteredLinks: GraphLink[] = [];
+	for (const link of graph.links) {
+		if (keep.has(link.source) && keep.has(link.target)) {
+			filteredLinks.push({
+				source: index.get(link.source)!,
+				target: index.get(link.target)!,
+			});
+		}
+	}
+	return {
+		...graph,
+		nodes: filteredNodes,
+		links: filteredLinks,
 	};
 }

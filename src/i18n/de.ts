@@ -96,6 +96,20 @@ const de: Strings = {
 	whenDays: (n) => `${n} T.`,
 	whenMonths: (n) => `${n} Mon.`,
 
+	filterTitle: "Filters",
+	filterReset: "Reset filters",
+	filterAll: "All",
+	filterFolders: "Folders",
+	filterTags: "Tags",
+	filterTypes: "Types",
+	filterMode: "Filter mode",
+	filterModeInclude: "Show only selected",
+	filterModeExclude: "Hide selected",
+	filterByFolder: "Folder",
+	filterByTag: "Tag",
+	filterByType: "Celestial type",
+	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+
 	noteCount: (n) => `${n} ${n === 1 ? "Notiz" : "Notizen"}`,
 	linkCount: (n) => `${n} ${n === 1 ? "Verbindung" : "Verbindungen"}`,
 };

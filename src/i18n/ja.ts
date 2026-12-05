@@ -96,6 +96,20 @@ const ja: Strings = {
 	whenDays: (n) => `${n} 日`,
 	whenMonths: (n) => `${n} か月`,
 
+	filterTitle: "Filters",
+	filterReset: "Reset filters",
+	filterAll: "All",
+	filterFolders: "Folders",
+	filterTags: "Tags",
+	filterTypes: "Types",
+	filterMode: "Filter mode",
+	filterModeInclude: "Show only selected",
+	filterModeExclude: "Hide selected",
+	filterByFolder: "Folder",
+	filterByTag: "Tag",
+	filterByType: "Celestial type",
+	filterModeDesc: "Include shows only chosen categories; Exclude hides them.",
+
 	noteCount: (n) => `${n} 件のノート`,
 	linkCount: (n) => `${n} 件のリンク`,
 };

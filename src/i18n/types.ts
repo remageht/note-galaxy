@@ -94,6 +94,20 @@ export interface Strings {
 	bodyAsteroid: string;
 	contextLost: string;
 
+	filterTitle: string;
+	filterReset: string;
+	filterAll: string;
+	filterFolders: string;
+	filterTags: string;
+	filterTypes: string;
+	filterMode: string;
+	filterModeInclude: string;
+	filterModeExclude: string;
+	filterByFolder: string;
+	filterByTag: string;
+	filterByType: string;
+	filterModeDesc: string;
+
 	quoteTitle: string;
 	quoteNext: string;
 	quoteCopied: string;

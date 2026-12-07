@@ -115,7 +115,7 @@ const ptBR: Strings = {
 	changelogClose: "Close",
 	changelogVersion: "Version",
 	changelogItems: [
-		"Fixed the last review warnings: unhandled promise, untyped array, document.createElement",
+		"Fixed the remaining code-quality warnings from the review",
 		"Releases now include auto-generated release notes",
 	],
 

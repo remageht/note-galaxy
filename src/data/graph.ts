@@ -2,6 +2,7 @@ import { App, TFile } from "obsidian";
 
 export type NodeKind = "note" | "project" | "tag";
 export type CelestialType = "star" | "gas_giant" | "planet" | "asteroid";
+export type NodeColorMode = "folder" | "celestial" | "recency" | "monochrome";
 
 export interface GraphNode {
 	path: string;
@@ -45,6 +46,40 @@ export interface VaultGraph {
 
 const PROJECT_FOLDERS = new Set(["project", "projects", "проект", "проекты"]);
 const PROJECT_TAGS = new Set(["project", "projects", "проект", "проекты"]);
+
+const CELESTIAL_HUES: Record<CelestialType, number> = {
+	star: 0.09,
+	gas_giant: 0.47,
+	planet: 0.6,
+	asteroid: 0.75,
+};
+
+function nodeColor(
+	mode: NodeColorMode,
+	project: boolean,
+	folder: string,
+	celestial: CelestialType,
+	recency: number,
+): number {
+	switch (mode) {
+		case "celestial":
+			return hueToHex(CELESTIAL_HUES[celestial], 0.78, 0.52 + 0.18 * recency);
+		case "recency": {
+			// Old notes are cool blue, fresh ones glow warm.
+			const hue = 0.62 - 0.59 * recency;
+			return hueToHex(hue, 0.82, 0.42 + 0.24 * recency);
+		}
+		case "monochrome": {
+			const light = 0.38 + 0.3 * recency;
+			return hueToHex(0.6, 0.08 + 0.12 * recency, light);
+		}
+		case "folder":
+		default:
+			return project
+				? hueToHex(0.085, 0.85, 0.6 + 0.08 * recency)
+				: hueToHex(folder ? hashHue(folder) : 0.56, 0.62 + 0.14 * recency, 0.56 + 0.12 * recency);
+	}
+}
 
 /** Stable hue (0..1) from a string. */
 export function hashHue(value: string): number {
@@ -108,7 +143,12 @@ function isProject(app: App, file: TFile): boolean {
  * Builds a compact picture of the vault: at most `maxNodes` nodes,
  * ranked by link degree and recency, plus the links between them.
  */
-export function buildGraph(app: App, maxNodes: number, includeTags = true): VaultGraph {
+export function buildGraph(
+	app: App,
+	maxNodes: number,
+	includeTags = true,
+	colorMode: NodeColorMode = "folder",
+): VaultGraph {
 	const files = app.vault.getMarkdownFiles();
 	const resolved = app.metadataCache.resolvedLinks;
 
@@ -165,9 +205,6 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 		const deg = degree.get(file.path) ?? 0;
 		const ageDays = Math.max(0, (latestMtime - file.stat.mtime) / 86_400_000);
 		const recency = Math.max(0, Math.min(1, 1 - ageDays / 45));
-		const color = project
-			? hueToHex(0.085, 0.85, 0.6 + 0.08 * recency)
-			: hueToHex(folder ? hashHue(folder) : 0.56, 0.62 + 0.14 * recency, 0.56 + 0.12 * recency);
 		const cache = app.metadataCache.getFileCache(file);
 		const nodeTags = new Set<string>();
 		if (cache?.tags) {
@@ -194,6 +231,7 @@ export function buildGraph(app: App, maxNodes: number, includeTags = true): Vaul
 			celestialType = "asteroid";
 			size = 0.14 + recency * 0.03;
 		}
+		const color = nodeColor(colorMode, project, folder, celestialType, recency);
 
 		return {
 			path: file.path,

@@ -30,6 +30,7 @@ export class GalaxyDashboardView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		this.plugin.refreshLanguage();
 		this.contentEl.empty();
 		this.contentEl.addClass("ng-host", "ng-dashboard-host");
 
@@ -93,7 +94,7 @@ export class GalaxyDashboardView extends ItemView {
 
 	async refresh(graph?: VaultGraph): Promise<void> {
 		if (!this.dashboard) return;
-		const g = graph ?? buildGraph(this.app, this.plugin.settings.maxNodes, this.plugin.settings.includeTags);
+		const g = graph ?? buildGraph(this.app, this.plugin.settings.maxNodes, this.plugin.settings.includeTags, this.plugin.settings.colorMode);
 		const recent = [...this.app.vault.getMarkdownFiles()]
 			.sort((a, b) => b.stat.mtime - a.stat.mtime)
 			.slice(0, 8)

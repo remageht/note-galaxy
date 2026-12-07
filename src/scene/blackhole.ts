@@ -199,6 +199,9 @@ export class BlackHole {
 	private readonly core: THREE.Mesh;
 	private readonly halo: THREE.Sprite;
 	private readonly stars: THREE.Points;
+	private readonly starsMaterial: THREE.PointsMaterial;
+	private readonly tilt: THREE.Group;
+	private readonly starCount = 2600;
 	private readonly haloTexture: THREE.Texture;
 	private readonly starsTexture: THREE.Texture;
 	private themeSpeedMult = 1.0;
@@ -207,6 +210,7 @@ export class BlackHole {
 		const tilt = new THREE.Group();
 		tilt.rotation.x = 0.1;
 		tilt.rotation.z = 0.16;
+		this.tilt = tilt;
 		this.group.add(tilt);
 
 		const inner = 2.2;
@@ -240,10 +244,26 @@ export class BlackHole {
 		tilt.add(this.halo);
 
 		this.starsTexture = starTexture();
-		this.stars = starfield(2600, this.starsTexture);
+		this.stars = starfield(this.starCount, this.starsTexture);
+		this.starsMaterial = this.stars.material as THREE.PointsMaterial;
 		this.group.add(this.stars);
 
 		this.setTheme(theme);
+	}
+
+	/** 0 hides the distant starfield, 1 keeps the full default density. */
+	setStarDensity(density: number): void {
+		const d = Math.max(0, Math.min(1, density));
+		this.stars.visible = d > 0.01;
+		this.stars.geometry.setDrawRange(0, Math.round(this.starCount * d));
+		this.starsMaterial.opacity = 0.75 * Math.min(1, 0.35 + d * 0.65);
+	}
+
+	/** 0 = flat disk, 1 = default tilt. */
+	setTilt(amount: number): void {
+		const a = Math.max(0, amount);
+		this.tilt.rotation.x = 0.1 * a;
+		this.tilt.rotation.z = 0.16 * a;
 	}
 
 	setTheme(themeName: string): void {

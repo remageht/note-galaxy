@@ -20,8 +20,6 @@ import type { CelestialType } from "../data/graph";
 
 export const VIEW_TYPE = "note-galaxy-view";
 
-const MAX_LABELS = 60;
-
 export function relativeTime(timestamp: number): string {
 	const s = t();
 	const diff = Date.now() - timestamp;
@@ -57,7 +55,6 @@ export class NoteGalaxyView extends ItemView {
 	private infallPath: string | null = null;
 	private noticeEl: HTMLDivElement | null = null;
 	private quality = 1;
-	private activityLayoutApplied = true;
 	private hubIndex = -1;
 
 	private readonly handleContextLost = (event: Event): void => {
@@ -77,6 +74,7 @@ export class NoteGalaxyView extends ItemView {
 	private toolbarButtons: { el: HTMLButtonElement; title: () => string }[] = [];
 	private activeFolder: string | null = null;
 	private lastGraph: VaultGraph | null = null;
+	private lastBuildKey = "";
 
 	// Filter state (live on the graph view)
 	private filterPanel: HTMLDivElement | null = null;
@@ -120,6 +118,7 @@ export class NoteGalaxyView extends ItemView {
 	}
 
 	async onOpen(): Promise<void> {
+		this.plugin.refreshLanguage();
 		this.contentEl.empty();
 		this.contentEl.addClass("ng-host");
 
@@ -144,6 +143,7 @@ export class NoteGalaxyView extends ItemView {
 			},
 		});
 		this.dashboard.setVisible(this.plugin.settings.showDashboard);
+		this.dashboard.setPosition(this.plugin.settings.dashboardPosition);
 
 		this.buildToolbar();
 		this.buildFilterPanel();
@@ -167,7 +167,7 @@ export class NoteGalaxyView extends ItemView {
 		this.renderer = renderer;
 
 		this.scene = new THREE.Scene();
-		this.camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+		this.camera = new THREE.PerspectiveCamera(this.plugin.settings.cameraFov, 1, 0.1, 600);
 		this.camera.position.set(6, 30, 68);
 
 		this.controls = new OrbitControls(this.camera, this.canvas);
@@ -178,9 +178,13 @@ export class NoteGalaxyView extends ItemView {
 		this.controls.zoomSpeed = 0.7;
 		this.controls.minDistance = 9;
 		this.controls.maxDistance = 130;
+		this.controls.autoRotate = this.plugin.settings.autoRotate;
+		this.controls.autoRotateSpeed = this.plugin.settings.autoRotateSpeed;
 		this.controls.target.set(0, 0, 0);
 
 		this.blackhole = new BlackHole(this.plugin.settings.coreTheme);
+		this.blackhole.setTilt(this.plugin.settings.coreTilt);
+		this.blackhole.setStarDensity(this.plugin.settings.starDensity);
 		this.scene.add(this.blackhole.group);
 
 		this.jets = new QuasarJets();
@@ -191,7 +195,7 @@ export class NoteGalaxyView extends ItemView {
 		this.bloom = new UnrealBloomPass(
 			new THREE.Vector2(1, 1),
 			this.plugin.settings.bloom,
-			0.35,
+			this.plugin.settings.bloomRadius,
 			0.62,
 		);
 		this.composer.addPass(this.bloom);
@@ -269,10 +273,6 @@ export class NoteGalaxyView extends ItemView {
 		this.filterTypes.clear();
 		this.applyFilters();
 		this.updateFilterPanel(this.lastGraph);
-	}
-
-	private setFilterChipActive(el: HTMLButtonElement, active: boolean): void {
-		el.classList.toggle("is-active", active);
 	}
 
 	private updateFilterPanel(graph: VaultGraph | null): void {
@@ -369,7 +369,13 @@ export class NoteGalaxyView extends ItemView {
 			activityBias: this.plugin.settings.activityLayout ? 1 : 0,
 		});
 
-		this.notes = new NoteCloud(filtered.nodes, filtered.links, this.plugin.settings.nodeScale, this.plugin.settings.orbitalMotion);
+		this.notes = new NoteCloud(
+			filtered.nodes,
+			filtered.links,
+			this.plugin.settings.nodeScale,
+			this.plugin.settings.orbitalMotion,
+			this.plugin.settings.linkOpacity,
+		);
 		this.notes.setFolderFilter(this.activeFolder);
 		this.scene.add(this.notes.group);
 
@@ -415,15 +421,7 @@ export class NoteGalaxyView extends ItemView {
 
 		const body = card.createDiv({ cls: "ng-changelog-body" });
 
-		// Changelog for the current release. Update this block for each new version.
-		const changes = [
-			"• Changelog popup on plugin update (this window)",
-			"• Cursor fixed: grabbing state only while the mouse button is held",
-			"• Graph filters: folders, tags and celestial types with include/exclude mode",
-			"• Filter panel on the graph view with per-category chips",
-		];
-
-		for (const line of changes) {
+		for (const line of s.changelogItems) {
 			body.createDiv({ cls: "ng-changelog-item", text: line });
 		}
 
@@ -498,13 +496,21 @@ export class NoteGalaxyView extends ItemView {
 		this.camera.updateProjectionMatrix();
 	}
 
+	/** Settings that require a full graph rebuild when changed. */
+	private buildKey(): string {
+		const s = this.plugin.settings;
+		return `${s.colorMode}|${s.maxNodes}|${s.includeTags}|${s.activityLayout}`;
+	}
+
 	rebuild(): void {
 		if (!this.scene) return;
 		const graph = buildGraph(
 			this.app,
 			this.plugin.settings.maxNodes,
 			this.plugin.settings.includeTags,
+			this.plugin.settings.colorMode,
 		);
+		this.lastBuildKey = this.buildKey();
 
 		// Apply live filters (folders / tags / celestial types / include-exclude mode).
 		const f: GraphFilter = {
@@ -521,7 +527,6 @@ export class NoteGalaxyView extends ItemView {
 			maxRadius: 42,
 			activityBias: this.plugin.settings.activityLayout ? 1 : 0,
 		});
-		this.activityLayoutApplied = this.plugin.settings.activityLayout;
 		this.hubIndex = -1;
 		for (let i = 0; i < filtered.nodes.length; i++) {
 			if (this.hubIndex < 0 || filtered.nodes[i].degree > filtered.nodes[this.hubIndex].degree) this.hubIndex = i;
@@ -538,6 +543,7 @@ export class NoteGalaxyView extends ItemView {
 			filtered.links,
 			this.plugin.settings.nodeScale,
 			this.plugin.settings.orbitalMotion,
+			this.plugin.settings.linkOpacity,
 		);
 		this.notes.setFolderFilter(this.activeFolder);
 		this.scene.add(this.notes.group);
@@ -622,10 +628,13 @@ export class NoteGalaxyView extends ItemView {
 		this.labels = [];
 		if (!this.notes || !this.plugin.settings.showLabels) return;
 
+		const limit = Math.max(0, Math.floor(this.plugin.settings.labelCount));
+		if (limit === 0) return;
+
 		const ranked = this.notes.nodes
 			.map((node, index) => ({ index, degree: node.degree }))
 			.sort((a, b) => b.degree - a.degree)
-			.slice(0, MAX_LABELS);
+			.slice(0, limit);
 
 		for (const { index } of ranked) {
 			const label = this.labelLayer.createDiv({ cls: "ng-label", text: this.notes.nodes[index].title });
@@ -695,7 +704,7 @@ export class NoteGalaxyView extends ItemView {
 				this.updateLabels();
 			}
 			if (this.pulses && this.notes) {
-				this.pulses.update(delta, this.notes);
+				this.pulses.update(delta * this.plugin.settings.pulseSpeed, this.notes);
 			}
 			if (this.infall) {
 				this.infall.update(delta);
@@ -817,7 +826,10 @@ export class NoteGalaxyView extends ItemView {
 		if (this.plugin.settings.transition && !this.prefersReducedMotion() && !this.infall) {
 			const pos = this.notes.localPosition(targetId, this.tmpVec);
 			this.notes.setFallingNode(targetId);
-			this.infall = new InfallEffect({ position: pos.clone(), color: node.color });
+			this.infall = new InfallEffect(
+				{ position: pos.clone(), color: node.color },
+				this.plugin.settings.transitionDuration,
+			);
 			this.notes.group.add(this.infall.group);
 			this.infallPath = node.path;
 			return;
@@ -883,27 +895,41 @@ export class NoteGalaxyView extends ItemView {
 
 	applySettings(): void {
 		if (!this.root) return;
-		this.blackhole?.setTheme(this.plugin.settings.coreTheme);
+		const s = this.plugin.settings;
+		this.blackhole?.setTheme(s.coreTheme);
+		this.blackhole?.setTilt(s.coreTilt);
+		this.blackhole?.setStarDensity(s.starDensity);
+		if (this.camera) {
+			this.camera.fov = s.cameraFov;
+			this.camera.updateProjectionMatrix();
+		}
+		if (this.controls) {
+			this.controls.autoRotate = s.autoRotate;
+			this.controls.autoRotateSpeed = s.autoRotateSpeed;
+		}
 		if (this.bloom) {
-			this.bloom.strength = this.plugin.settings.bloom * this.quality;
+			this.bloom.strength = s.bloom * this.quality;
+			this.bloom.radius = s.bloomRadius;
 			this.bloom.enabled = this.quality >= 1 && this.bloom.strength > 0.01;
 		}
 		if (this.notes) {
-			this.notes.setNodeScale(this.plugin.settings.nodeScale);
-			this.notes.orbitalMotion = this.plugin.settings.orbitalMotion;
+			this.notes.setNodeScale(s.nodeScale);
+			this.notes.setLinkOpacity(s.linkOpacity);
+			this.notes.orbitalMotion = s.orbitalMotion;
 		}
 		if (this.pulses) {
-			this.pulses.group.visible = this.plugin.settings.linkPulses;
+			this.pulses.group.visible = s.linkPulses;
 		}
-		this.dashboard.setVisible(this.plugin.settings.showDashboard);
+		this.dashboard.setVisible(s.showDashboard);
+		this.dashboard.setPosition(s.dashboardPosition);
 		this.dashboard.relocalize();
 		if (this.filterPanel) {
-			this.filterPanel.classList.toggle("is-hidden", !this.plugin.settings.showFilterPanel || !this.filterVisible);
+			this.filterPanel.classList.toggle("is-hidden", !s.showFilterPanel || !this.filterVisible);
 		}
 		if (this.noticeEl) this.noticeEl.textContent = t().contextLost;
 		if (this.lastGraph) this.refreshDashboard(this.lastGraph);
 		this.updateJets();
-		if (this.lastGraph && this.activityLayoutApplied !== this.plugin.settings.activityLayout) this.rebuild();
+		if (this.scene && this.lastBuildKey !== this.buildKey()) this.rebuild();
 
 		for (const item of this.toolbarButtons) {
 			const label = item.title();

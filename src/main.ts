@@ -2,7 +2,7 @@ import { Plugin } from "obsidian";
 import { NoteGalaxyView, VIEW_TYPE } from "./view/GraphView";
 import { GalaxyDashboardView, VIEW_TYPE_DASHBOARD } from "./view/DashboardView";
 import { DEFAULT_SETTINGS, NoteGalaxySettingTab, NoteGalaxySettings } from "./settings";
-import { t, useLanguage } from "./i18n";
+import { t, useLanguage, currentLanguage } from "./i18n";
 
 export default class NoteGalaxyPlugin extends Plugin {
 	settings!: NoteGalaxySettings;
@@ -76,6 +76,19 @@ export default class NoteGalaxyPlugin extends Plugin {
 			this.ribbonEl.setAttribute("title", label);
 		}
 
+		this.applySettingsToViews();
+	}
+
+	/**
+	 * When the language is set to "auto", re-reads Obsidian's language and
+	 * re-localizes open views if it changed. Called when a view opens.
+	 */
+	refreshLanguage(): void {
+		if (this.settings.language !== "auto") return;
+		const before = currentLanguage();
+		const after = useLanguage(this.settings.language);
+		if (before === after) return;
+		this.registerCommands();
 		this.applySettingsToViews();
 	}
 

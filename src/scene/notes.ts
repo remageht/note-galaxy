@@ -36,7 +36,7 @@ export class NoteCloud {
 	private highlightLines: THREE.LineSegments | null = null;
 	orbitalMotion = true;
 
-	constructor(nodes: GraphNode[], links: GraphLink[], nodeScale: number, orbitalMotion = true) {
+	constructor(nodes: GraphNode[], links: GraphLink[], nodeScale: number, orbitalMotion = true, linkOpacity = 0.12) {
 		this.nodes = nodes;
 		this.linkList = links;
 		this.baseScale = nodeScale;
@@ -142,7 +142,7 @@ export class NoteCloud {
 		const edgeMaterial = new THREE.LineBasicMaterial({
 			color: 0x6f8dff,
 			transparent: true,
-			opacity: 0.12,
+			opacity: Math.max(0, Math.min(1, linkOpacity)),
 			depthWrite: false,
 			blending: THREE.AdditiveBlending,
 		});
@@ -304,6 +304,10 @@ export class NoteCloud {
 
 	setNodeScale(scale: number): void {
 		this.baseScale = Math.max(0.05, scale);
+	}
+
+	setLinkOpacity(opacity: number): void {
+		(this.edges.material as THREE.LineBasicMaterial).opacity = Math.max(0, Math.min(1, opacity));
 	}
 
 	private refreshHighlight(): void {

@@ -67,17 +67,42 @@ folder, has a `#project`/`#проект` tag, or `type: project` in frontmatter.
 
 ## Settings
 
+Settings are grouped into **General**, **Appearance**, **Motion & effects** and **Filters**.
+
 | Setting | What it does |
 | --- | --- |
-| Language | Auto / English / Русский, applies without reload |
+| Language | Auto / English / Русский, applies without reload; Auto re-syncs with Obsidian |
 | Name for the greeting | `Good evening, …` |
 | Dashboard | Show or hide the side panel |
-| Note labels | Titles of the most connected notes in space |
-| Glow (bloom) | Halo strength |
-| Disk speed | Accretion disk animation speed |
+| Dashboard position | Open the panel on the left or right |
+| Celestial core | Black hole and disk theme (amber / cyan / violet) |
+| Core tilt | Tilt of the black hole and disk |
+| Note color scheme | Color notes by folder, celestial type, recency or monochrome |
 | Star size | Scale of note dots |
+| Note labels | Titles of the most connected notes in space |
+| Label count | How many titles to show (0 hides all) |
+| Link brightness | Opacity of lines between linked notes |
+| Glow (bloom) | Halo strength |
+| Glow spread | How far the bloom halo spreads |
+| Background stars | Density of the distant starfield |
+| Disk speed | Accretion disk animation speed |
 | Galaxy rotation | Rotation speed of the note cloud |
+| Keplerian orbital motion | Inner notes orbit faster than outer ones |
+| Camera field of view | Wide vs. close camera |
+| Auto-rotate camera | Slowly orbit the camera when idle |
+| Auto-rotate speed | Rotation speed when auto-rotate is on |
+| Open-note animation | Spiral into the horizon on open |
+| Open-note animation speed | Duration of that spiral |
+| Light pulses along links | Photon packets travelling between notes |
+| Pulse speed | How fast those packets move |
+| Quasar jets | The most connected note powers the jets |
+| Recent notes orbit closer | Fresh notes near the disk, stale ones outside |
+| Adaptive quality | Lower glow and detail when frames drop |
 | Maximum notes | How many nodes to render |
+| Include tags as stars | Render popular tags as stellar bodies |
+| Filter mode | Show only selected or hide selected |
+| Filter panel | Show the folder/tag/type panel on the graph |
+| Reset settings | Restore every setting to its default |
 
 ## Development
 

@@ -346,6 +346,10 @@ export class Dashboard {
 		this.root.classList.toggle("is-hidden", !visible);
 	}
 
+	setPosition(position: "left" | "right"): void {
+		this.root.classList.toggle("ng-dashboard-right", position === "right");
+	}
+
 	isVisible(): boolean {
 		return !this.root.classList.contains("is-hidden");
 	}

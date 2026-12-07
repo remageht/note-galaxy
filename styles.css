@@ -160,6 +160,15 @@
 	pointer-events: none;
 }
 
+.ng-dashboard.ng-dashboard-right {
+	left: auto;
+	right: 18px;
+}
+
+.ng-dashboard.ng-dashboard-right.is-hidden {
+	transform: translateX(14px);
+}
+
 .ng-eyebrow {
 	font-size: 9px;
 	font-weight: 600;

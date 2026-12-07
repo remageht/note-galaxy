@@ -83,6 +83,10 @@ export class NoteGalaxyView extends ItemView {
 	private filterTags = new Set<string>();
 	private filterTypes = new Set<CelestialType>();
 	private filterVisible = false;
+	private filterSearch = "";
+	private hideOrphans = false;
+	private searchInput: HTMLInputElement | null = null;
+	private searchTimer = 0;
 
 	// Changelog modal
 	private changelogEl: HTMLDivElement | null = null;
@@ -125,6 +129,7 @@ export class NoteGalaxyView extends ItemView {
 		this.root = this.contentEl.createDiv({ cls: "ng-root" });
 
 		this.canvas = this.root.createEl("canvas", { cls: "ng-canvas" });
+		this.canvas.setAttribute("tabindex", "0");
 
 		this.labelLayer = this.root.createDiv({ cls: "ng-labels" });
 
@@ -234,6 +239,21 @@ export class NoteGalaxyView extends ItemView {
 		const resetBtn = header.createEl("button", { cls: "ng-filter-reset", text: s.filterReset });
 		resetBtn.addEventListener("click", () => this.clearFilters());
 
+		this.searchInput = this.filterPanel.createEl("input", {
+			cls: "ng-filter-search",
+			attr: { type: "search", placeholder: s.filterSearchPlaceholder, spellcheck: "false" },
+		});
+		this.searchInput.value = this.filterSearch;
+		this.searchInput.addEventListener("input", () => {
+			const value = this.searchInput?.value ?? "";
+			if (this.searchTimer) window.clearTimeout(this.searchTimer);
+			this.searchTimer = window.setTimeout(() => {
+				this.searchTimer = 0;
+				this.filterSearch = value;
+				this.applyFilters();
+			}, 180);
+		});
+
 		const modeRow = this.filterPanel.createDiv({ cls: "ng-filter-row" });
 		modeRow.createSpan({ cls: "ng-filter-label", text: s.filterMode });
 		const modeBtn = modeRow.createEl("button", { cls: "ng-chip ng-chip-toggle" });
@@ -248,6 +268,14 @@ export class NoteGalaxyView extends ItemView {
 			this.plugin.settings.filterMode = next;
 			void this.plugin.saveSettings();
 			refreshModeBtn();
+			this.applyFilters();
+		});
+
+		const orphanBtn = modeRow.createEl("button", { cls: "ng-chip ng-chip-toggle", text: s.filterOrphans });
+		orphanBtn.classList.toggle("is-active", this.hideOrphans);
+		orphanBtn.addEventListener("click", () => {
+			this.hideOrphans = !this.hideOrphans;
+			orphanBtn.classList.toggle("is-active", this.hideOrphans);
 			this.applyFilters();
 		});
 
@@ -271,6 +299,14 @@ export class NoteGalaxyView extends ItemView {
 		this.filterFolders.clear();
 		this.filterTags.clear();
 		this.filterTypes.clear();
+		this.filterSearch = "";
+		this.hideOrphans = false;
+		if (this.searchInput) this.searchInput.value = "";
+		if (this.filterPanel) {
+			for (const chip of Array.from(this.filterPanel.querySelectorAll(".ng-chip-toggle"))) {
+				if (chip.textContent === t().filterOrphans) chip.classList.remove("is-active");
+			}
+		}
 		this.applyFilters();
 		this.updateFilterPanel(this.lastGraph);
 	}
@@ -355,6 +391,8 @@ export class NoteGalaxyView extends ItemView {
 			tags: this.filterTags,
 			types: this.filterTypes,
 			mode: this.plugin.settings.filterMode,
+			search: this.filterSearch,
+			hideOrphans: this.hideOrphans,
 		};
 		const filtered = filterGraph(this.lastGraph, f);
 
@@ -443,10 +481,12 @@ export class NoteGalaxyView extends ItemView {
 	private attachEvents(): void {
 		this.registerDomEvent(this.canvas, "pointermove", (event) => this.handlePointerMove(event));
 		this.registerDomEvent(this.canvas, "pointerdown", (event) => {
+			this.canvas.focus();
 			this.canvas.classList.add("is-dragging");
 			this.downPoint = { x: event.clientX, y: event.clientY };
 		});
 		this.registerDomEvent(this.canvas, "pointerup", (event) => this.handlePointerUp(event));
+		this.registerDomEvent(this.canvas, "keydown", (event) => this.handleKeyDown(event));
 		this.registerDomEvent(this.canvas, "pointerleave", () => {
 			this.canvas.classList.remove("is-dragging");
 			this.notes?.setHovered(-1);
@@ -518,6 +558,8 @@ export class NoteGalaxyView extends ItemView {
 			tags: this.filterTags,
 			types: this.filterTypes,
 			mode: this.plugin.settings.filterMode,
+			search: this.filterSearch,
+			hideOrphans: this.hideOrphans,
 		};
 		const filtered = filterGraph(graph, f);
 		this.lastGraph = graph;
@@ -774,6 +816,48 @@ export class NoteGalaxyView extends ItemView {
 			transform: `translate(-50%, -50%) translate(${x.toFixed(1)}px, ${y.toFixed(1)}px)`,
 		});
 		this.hoverEl.removeClass("is-hidden");
+	}
+
+	private handleKeyDown(event: KeyboardEvent): void {
+		if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
+		const key = event.key;
+
+		if (key === "Escape") {
+			if (this.changelogEl) {
+				this.closeChangelog();
+				event.preventDefault();
+				return;
+			}
+			if (this.filterSearch || (this.searchInput && this.searchInput.value)) {
+				if (this.searchInput) this.searchInput.value = "";
+				this.filterSearch = "";
+				this.applyFilters();
+				event.preventDefault();
+				return;
+			}
+			if (this.filterVisible) {
+				this.toggleFilterPanel();
+				event.preventDefault();
+			}
+			return;
+		}
+
+		if (key === "/") {
+			event.preventDefault();
+			if (!this.filterVisible) this.toggleFilterPanel();
+			this.searchInput?.focus();
+			this.searchInput?.select();
+			return;
+		}
+
+		const lower = key.toLowerCase();
+		if (lower === "r") {
+			event.preventDefault();
+			this.rebuild();
+		} else if (lower === "f") {
+			event.preventDefault();
+			this.resetView();
+		}
 	}
 
 	private handlePointerMove(event: PointerEvent): void {

@@ -18,6 +18,9 @@ the day's context.
   folder "constellations" with a filter, and recent notes.
 - **Interaction** — hover highlights a star's links and title, click opens the note,
   scroll zooms, drag orbits.
+- **Graph search & filters** — search notes by title, path or tag on the graph (`/`),
+  filter by folder, tag and celestial type, hide unlinked notes, include or exclude.
+- **Keyboard shortcuts** — `/` search, `R` rebuild, `F` reset view, `Esc` clear.
 - **11 languages** — English, Русский, Українська, Deutsch, Español, Français, Italiano,
   Português (Brasil), Polski, 简体中文, 日本語. Auto-detected from Obsidian, switchable in settings.
 - **Procedural celestial shaders & rings** — stars with convective boiling plasma, gas giants with atmospheric bands and Cassini-divided rings, terrestrial planets with oceans and Rayleigh scattering, and vertex-displaced craggy asteroids.

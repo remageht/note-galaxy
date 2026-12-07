@@ -345,19 +345,35 @@ export interface GraphFilter {
 	types: Set<CelestialType>;
 	/** "include" keeps only matching nodes; "exclude" removes matching nodes. */
 	mode: "include" | "exclude";
+	/** Free-text search over title, path and tags. */
+	search: string;
+	/** Hide notes that have no links at all. */
+	hideOrphans: boolean;
 }
 
 function nodeMatches(node: GraphNode, f: GraphFilter): boolean {
+	if (f.hideOrphans && node.kind !== "tag" && node.degree === 0) return false;
+
+	const query = f.search.trim().toLowerCase();
+	if (query) {
+		const haystack = `${node.title}\n${node.path}\n${node.tags.join(" ")}`.toLowerCase();
+		if (!haystack.includes(query)) return false;
+	}
+
 	const folderMatch = f.folders.size === 0 || f.folders.has(node.folder);
 	const typeMatch = f.types.size === 0 || f.types.has(node.celestialType);
-	const tagMatch = f.tags.size === 0 || node.tags.some((t) => f.tags.has(t));
+	const tagMatch = f.tags.size === 0 || node.tags.some((tag) => f.tags.has(tag));
 
 	if (f.mode === "include") {
-		// Keep node only if it matches every selected category.
+		// Keep the node only if it matches every selected category.
 		return folderMatch && typeMatch && tagMatch;
 	}
+
 	// Exclude: hide the node if it matches ANY selected category.
-	return folderMatch && typeMatch && tagMatch;
+	const folderHit = f.folders.size > 0 && f.folders.has(node.folder);
+	const typeHit = f.types.size > 0 && f.types.has(node.celestialType);
+	const tagHit = f.tags.size > 0 && node.tags.some((tag) => f.tags.has(tag));
+	return !(folderHit || typeHit || tagHit);
 }
 
 /** Returns a new VaultGraph with nodes/links filtered by `f`. */

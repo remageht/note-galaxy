@@ -107,6 +107,8 @@ export interface Strings {
 	filterByTag: string;
 	filterByType: string;
 	filterModeDesc: string;
+	filterSearchPlaceholder: string;
+	filterOrphans: string;
 	changelogTitle: string;
 	changelogClose: string;
 	changelogVersion: string;

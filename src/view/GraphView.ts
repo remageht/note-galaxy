@@ -1,4 +1,4 @@
-import { ItemView, TFile, WorkspaceLeaf } from "obsidian";
+import { ItemView, Menu, TFile, WorkspaceLeaf } from "obsidian";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
@@ -6,7 +6,7 @@ import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 import { OutputPass } from "three/examples/jsm/postprocessing/OutputPass.js";
 import type NoteGalaxyPlugin from "../main";
-import { buildGraph, VaultGraph, filterGraph, GraphFilter } from "../data/graph";
+import { buildGraph, VaultGraph, filterGraph, GraphFilter, localNeighborhood } from "../data/graph";
 import { layout3d } from "../data/layout";
 import { BlackHole } from "../scene/blackhole";
 import { NoteCloud } from "../scene/notes";
@@ -86,7 +86,23 @@ export class NoteGalaxyView extends ItemView {
 	private filterSearch = "";
 	private hideOrphans = false;
 	private searchInput: HTMLInputElement | null = null;
+	private searchCountEl: HTMLSpanElement | null = null;
+	private searchMatchIndex = -1;
 	private searchTimer = 0;
+
+	// Local graph (neighborhood of one note)
+	private localRootPath: string | null = null;
+	private localDepth = 1;
+	private localBadgeEl: HTMLDivElement | null = null;
+
+	// Smooth camera fly-to
+	private fly: {
+		fromTarget: THREE.Vector3;
+		toTarget: THREE.Vector3;
+		fromPos: THREE.Vector3;
+		toPos: THREE.Vector3;
+		t: number;
+	} | null = null;
 
 	// Changelog modal
 	private changelogEl: HTMLDivElement | null = null;
@@ -152,6 +168,7 @@ export class NoteGalaxyView extends ItemView {
 
 		this.buildToolbar();
 		this.buildFilterPanel();
+		this.buildLocalBadge();
 		this.initScene();
 		this.rebuild();
 		this.showChangelogIfNeeded();
@@ -250,9 +267,18 @@ export class NoteGalaxyView extends ItemView {
 			this.searchTimer = window.setTimeout(() => {
 				this.searchTimer = 0;
 				this.filterSearch = value;
+				this.searchMatchIndex = -1;
 				this.applyFilters();
+				this.updateSearchCount();
 			}, 180);
 		});
+		this.searchInput.addEventListener("keydown", (event) => {
+			if (event.key === "Enter") {
+				event.preventDefault();
+				this.focusNextSearchMatch();
+			}
+		});
+		this.searchCountEl = this.filterPanel.createSpan({ cls: "ng-filter-search-count" });
 
 		const modeRow = this.filterPanel.createDiv({ cls: "ng-filter-row" });
 		modeRow.createSpan({ cls: "ng-filter-label", text: s.filterMode });
@@ -309,6 +335,98 @@ export class NoteGalaxyView extends ItemView {
 		}
 		this.applyFilters();
 		this.updateFilterPanel(this.lastGraph);
+	}
+
+	private buildLocalBadge(): void {
+		this.localBadgeEl = this.root.createDiv({ cls: "ng-local-badge is-hidden" });
+	}
+
+	private updateLocalBadge(): void {
+		const el = this.localBadgeEl;
+		if (!el) return;
+		if (!this.localRootPath) {
+			el.addClass("is-hidden");
+			el.empty();
+			return;
+		}
+		el.removeClass("is-hidden");
+		el.empty();
+		const s = t();
+		const node = this.lastGraph?.nodes.find((n) => n.path === this.localRootPath);
+		el.createSpan({ cls: "ng-local-title", text: `${s.localGraphLabel}: ${node?.title ?? this.localRootPath}` });
+		const minus = el.createEl("button", { cls: "ng-local-btn", text: "−" });
+		minus.setAttribute("aria-label", "-");
+		minus.addEventListener("click", () => this.setLocalDepth(this.localDepth - 1));
+		el.createSpan({ cls: "ng-local-depth", text: `${s.localGraphDepth} ${this.localDepth}` });
+		const plus = el.createEl("button", { cls: "ng-local-btn", text: "+" });
+		plus.setAttribute("aria-label", "+");
+		plus.addEventListener("click", () => this.setLocalDepth(this.localDepth + 1));
+		const exit = el.createEl("button", { cls: "ng-local-exit", text: s.localGraphExit });
+		exit.addEventListener("click", () => this.exitLocalGraph());
+	}
+
+	private enterLocalGraph(path: string): void {
+		this.localRootPath = path;
+		this.localDepth = 1;
+		this.applyFilters();
+		this.updateLocalBadge();
+	}
+
+	private exitLocalGraph(): void {
+		this.localRootPath = null;
+		this.applyFilters();
+		this.updateLocalBadge();
+	}
+
+	private setLocalDepth(depth: number): void {
+		this.localDepth = Math.max(0, Math.min(4, Math.round(depth)));
+		this.applyFilters();
+		this.updateLocalBadge();
+	}
+
+	/** BFS neighborhood of the local root over the full graph, or null when off. */
+	private computeLocalPaths(): Set<string> | null {
+		if (!this.localRootPath || !this.lastGraph) return null;
+		return localNeighborhood(this.lastGraph, this.localRootPath, this.localDepth);
+	}
+
+	/** Enter on the search field: jump to the next match with a camera flight. */
+	private focusNextSearchMatch(): void {
+		if (!this.notes || !this.filterSearch.trim()) return;
+		const count = this.notes.nodes.length;
+		if (count === 0) return;
+		this.searchMatchIndex = (this.searchMatchIndex + 1) % count;
+		this.notes.setHovered(this.searchMatchIndex);
+		this.notes.worldPosition(this.searchMatchIndex, this.time, this.tmpVec);
+		this.flyTo(this.tmpVec.clone());
+		this.updateSearchCount();
+	}
+
+	private updateSearchCount(): void {
+		if (!this.searchCountEl) return;
+		const total = this.notes?.nodes.length ?? 0;
+		if (!this.filterSearch || total === 0) {
+			this.searchCountEl.textContent = "";
+			return;
+		}
+		const current = this.searchMatchIndex >= 0 ? this.searchMatchIndex + 1 : 0;
+		this.searchCountEl.textContent = `${current}/${total}`;
+	}
+
+	private flyTo(target: THREE.Vector3): void {
+		if (!this.controls) return;
+		const fromTarget = this.controls.target.clone();
+		const dir = this.camera.position.clone().sub(fromTarget);
+		const distance = Math.min(55, Math.max(30, dir.length()));
+		dir.normalize().multiplyScalar(distance);
+		this.controls.enableDamping = false;
+		this.fly = {
+			fromTarget,
+			toTarget: target.clone(),
+			fromPos: this.camera.position.clone(),
+			toPos: target.clone().add(dir),
+			t: 0,
+		};
 	}
 
 	private updateFilterPanel(graph: VaultGraph | null): void {
@@ -383,6 +501,7 @@ export class NoteGalaxyView extends ItemView {
 
 	private applyFilters(): void {
 		if (!this.lastGraph) return;
+		this.searchMatchIndex = -1;
 		const f: GraphFilter = {
 			folders: this.filterFolders,
 			tags: this.filterTags,
@@ -390,6 +509,7 @@ export class NoteGalaxyView extends ItemView {
 			mode: this.plugin.settings.filterMode,
 			search: this.filterSearch,
 			hideOrphans: this.hideOrphans,
+			local: this.computeLocalPaths(),
 		};
 		const filtered = filterGraph(this.lastGraph, f);
 
@@ -428,6 +548,8 @@ export class NoteGalaxyView extends ItemView {
 		this.buildLabels();
 		this.refreshDashboard(filtered);
 		this.updateFilterPanel(this.lastGraph);
+		this.updateLocalBadge();
+		this.updateSearchCount();
 	}
 
 	private showChangelogIfNeeded(): void {
@@ -481,6 +603,10 @@ export class NoteGalaxyView extends ItemView {
 			this.canvas.focus();
 			this.canvas.classList.add("is-dragging");
 			this.downPoint = { x: event.clientX, y: event.clientY };
+			if (this.fly) {
+				this.fly = null;
+				this.controls.enableDamping = true;
+			}
 		});
 		this.registerDomEvent(this.canvas, "pointerup", (event) => this.handlePointerUp(event));
 		this.registerDomEvent(this.canvas, "keydown", (event) => this.handleKeyDown(event));
@@ -491,19 +617,12 @@ export class NoteGalaxyView extends ItemView {
 		});
 		this.registerDomEvent(this.canvas, "contextmenu", (event) => {
 			event.preventDefault();
-			const hovered = this.notes?.getHovered() ?? -1;
-			if (hovered >= 0) {
-				const current = this.notes?.getFocalNode() ?? -1;
-				if (current === hovered) {
-					this.resetView();
-				} else {
-					this.notes?.setFocalNode(hovered);
-					this.controls.target.set(0, 0, 0);
-					this.controls.update();
-				}
-			} else {
+			const index = this.pickNodeAt(event.clientX, event.clientY);
+			if (index < 0) {
 				this.resetView();
+				return;
 			}
+			this.showNodeMenu(index, event);
 		});
 
 		this.canvas.addEventListener("webglcontextlost", this.handleContextLost);
@@ -548,6 +667,10 @@ export class NoteGalaxyView extends ItemView {
 			this.plugin.settings.colorMode,
 		);
 		this.lastBuildKey = this.buildKey();
+		this.lastGraph = graph;
+		if (this.localRootPath && !graph.nodes.some((n) => n.path === this.localRootPath)) {
+			this.localRootPath = null;
+		}
 
 		// Apply live filters (folders / tags / celestial types / include-exclude mode).
 		const f: GraphFilter = {
@@ -557,9 +680,9 @@ export class NoteGalaxyView extends ItemView {
 			mode: this.plugin.settings.filterMode,
 			search: this.filterSearch,
 			hideOrphans: this.hideOrphans,
+			local: this.computeLocalPaths(),
 		};
 		const filtered = filterGraph(graph, f);
-		this.lastGraph = graph;
 
 		layout3d(filtered.nodes, filtered.links, {
 			minRadius: 16,
@@ -602,6 +725,7 @@ export class NoteGalaxyView extends ItemView {
 		this.buildLabels();
 		this.refreshDashboard(filtered);
 		this.updateFilterPanel(graph);
+		this.updateLocalBadge();
 	}
 
 	/** The best-connected note powers the quasar; below a few links it stays dark. */
@@ -766,6 +890,16 @@ export class NoteGalaxyView extends ItemView {
 				this.plugin.settings.bloom * this.quality + (this.infall ? this.infall.bloomBoost * 0.15 : 0);
 			this.bloom.enabled = this.quality >= 1 && this.bloom.strength > 0.01;
 			this.trackFrameRate(delta);
+			if (this.fly) {
+				this.fly.t = Math.min(1, this.fly.t + delta / 0.7);
+				const ease = 1 - Math.pow(1 - this.fly.t, 3);
+				this.controls.target.lerpVectors(this.fly.fromTarget, this.fly.toTarget, ease);
+				this.camera.position.lerpVectors(this.fly.fromPos, this.fly.toPos, ease);
+				if (this.fly.t >= 1) {
+					this.fly = null;
+					this.controls.enableDamping = true;
+				}
+			}
 			this.controls.update();
 			this.composer.render();
 		};
@@ -883,17 +1017,8 @@ export class NoteGalaxyView extends ItemView {
 		if (!start || !this.notes) return;
 		if (Math.hypot(event.clientX - start.x, event.clientY - start.y) > 5) return;
 
-		// Raycast directly at click coordinates to guarantee correct target note
-		const rect = this.canvas.getBoundingClientRect();
-		this.pointer.set(
-			((event.clientX - rect.left) / rect.width) * 2 - 1,
-			-((event.clientY - rect.top) / rect.height) * 2 + 1,
-		);
-		this.raycaster.setFromCamera(this.pointer, this.camera);
-		const hits = this.raycaster.intersectObject(this.notes.mesh, false);
-		const targetId = hits.length > 0 && typeof hits[0].instanceId === "number"
-			? hits[0].instanceId
-			: this.notes.getHovered();
+		const hit = this.pickNodeAt(event.clientX, event.clientY);
+		const targetId = hit >= 0 ? hit : this.notes.getHovered();
 
 		if (targetId < 0) return;
 		const node = this.notes.nodes[targetId];
@@ -923,7 +1048,95 @@ export class NoteGalaxyView extends ItemView {
 		if (file instanceof TFile) void this.app.workspace.getLeaf(false).openFile(file);
 	}
 
+	private openNoteInNewTab(path: string): void {
+		const file = this.app.vault.getAbstractFileByPath(path);
+		if (file instanceof TFile) void this.app.workspace.getLeaf(true).openFile(file);
+	}
+
+	private pickNodeAt(clientX: number, clientY: number): number {
+		if (!this.notes) return -1;
+		const rect = this.canvas.getBoundingClientRect();
+		this.pointer.set(
+			((clientX - rect.left) / rect.width) * 2 - 1,
+			-((clientY - rect.top) / rect.height) * 2 + 1,
+		);
+		this.raycaster.setFromCamera(this.pointer, this.camera);
+		const hits = this.raycaster.intersectObject(this.notes.mesh, false);
+		return hits.length > 0 && typeof hits[0].instanceId === "number" ? hits[0].instanceId : -1;
+	}
+
+	private toggleFocalNode(index: number): void {
+		if (!this.notes) return;
+		if (this.notes.getFocalNode() === index) {
+			this.resetView();
+			return;
+		}
+		this.notes.setFocalNode(index);
+		this.controls.target.set(0, 0, 0);
+		this.controls.update();
+	}
+
+	private showNodeMenu(index: number, event: MouseEvent): void {
+		const node = this.notes?.nodes[index];
+		if (!node) return;
+		const s = t();
+		const menu = new Menu();
+
+		if (node.kind !== "tag") {
+			menu.addItem((item) =>
+				item
+					.setTitle(s.menuOpen)
+					.setIcon("file-text")
+					.onClick(() => this.openNote(node.path)),
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle(s.menuOpenNewTab)
+					.setIcon("file-plus")
+					.onClick(() => this.openNoteInNewTab(node.path)),
+			);
+			menu.addSeparator();
+			const isCenter = this.notes?.getFocalNode() === index;
+			menu.addItem((item) =>
+				item
+					.setTitle(isCenter ? s.actionResetCenter : s.actionMakeCenter)
+					.setIcon("sun")
+					.onClick(() => this.toggleFocalNode(index)),
+			);
+			menu.addItem((item) =>
+				item
+					.setTitle(s.menuLocalGraph)
+					.setIcon("git-fork")
+					.onClick(() => this.enterLocalGraph(node.path)),
+			);
+		}
+		menu.addSeparator();
+		menu.addItem((item) =>
+			item
+				.setTitle(s.menuCopyLink)
+				.setIcon("link")
+				.onClick(() => {
+					const text = node.kind === "tag" ? `#${node.tags[0] ?? node.title.replace(/^#/, "")}` : `[[${node.title}]]`;
+					void navigator.clipboard.writeText(text);
+				}),
+		);
+		if (node.kind !== "tag") {
+			menu.addItem((item) =>
+				item
+					.setTitle(s.menuCopyPath)
+					.setIcon("copy")
+					.onClick(() => {
+						void navigator.clipboard.writeText(node.path);
+					}),
+			);
+		}
+
+		menu.showAtMouseEvent(event);
+	}
+
 	resetView(): void {
+		this.fly = null;
+		if (this.controls) this.controls.enableDamping = true;
 		this.notes?.setFocalNode(-1);
 		this.notes?.setFallingNode(-1);
 		if (this.infall) {

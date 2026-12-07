@@ -349,9 +349,12 @@ export interface GraphFilter {
 	search: string;
 	/** Hide notes that have no links at all. */
 	hideOrphans: boolean;
+	/** When set, only these node paths (a local-graph neighborhood) are kept. */
+	local: Set<string> | null;
 }
 
 function nodeMatches(node: GraphNode, f: GraphFilter): boolean {
+	if (f.local && !f.local.has(node.path)) return false;
 	if (f.hideOrphans && node.kind !== "tag" && node.degree === 0) return false;
 
 	const query = f.search.trim().toLowerCase();
@@ -377,8 +380,7 @@ function nodeMatches(node: GraphNode, f: GraphFilter): boolean {
 }
 
 /** Returns a new VaultGraph with nodes/links filtered by `f`. */
-export function filterGraph(graph: VaultGraph, f: GraphFilter): VaultGraph {
-	const keep = new Set<number>();
+export function filterGraph(graph: VaultGraph, f: GraphFilter): VaultGraph {	const keep = new Set<number>();
 	for (let i = 0; i < graph.nodes.length; i++) {
 		if (nodeMatches(graph.nodes[i], f)) keep.add(i);
 	}
@@ -404,4 +406,42 @@ export function filterGraph(graph: VaultGraph, f: GraphFilter): VaultGraph {
 		nodes: filteredNodes,
 		links: filteredLinks,
 	};
+}
+
+/**
+ * Paths of every node within `depth` hops of `rootPath`, following links in
+ * both directions. Returns null when the root is not in the graph.
+ */
+export function localNeighborhood(graph: VaultGraph, rootPath: string, depth: number): Set<string> | null {
+	const rootIndex = graph.nodes.findIndex((n) => n.path === rootPath);
+	if (rootIndex < 0) return null;
+
+	const adjacency = new Map<number, number[]>();
+	const push = (from: number, to: number): void => {
+		const list = adjacency.get(from);
+		if (list) list.push(to);
+		else adjacency.set(from, [to]);
+	};
+	for (const link of graph.links) {
+		push(link.source, link.target);
+		push(link.target, link.source);
+	}
+
+	const keep = new Set<string>([graph.nodes[rootIndex].path]);
+	const seen = new Set<number>([rootIndex]);
+	let frontier = [rootIndex];
+	const limit = Math.max(0, Math.floor(depth));
+	for (let d = 0; d < limit; d++) {
+		const next: number[] = [];
+		for (const i of frontier) {
+			for (const j of adjacency.get(i) ?? []) {
+				if (seen.has(j)) continue;
+				seen.add(j);
+				next.push(j);
+				keep.add(graph.nodes[j].path);
+			}
+		}
+		frontier = next;
+	}
+	return keep;
 }

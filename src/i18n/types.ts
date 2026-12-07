@@ -109,6 +109,14 @@ export interface Strings {
 	filterModeDesc: string;
 	filterSearchPlaceholder: string;
 	filterOrphans: string;
+	menuOpen: string;
+	menuOpenNewTab: string;
+	menuLocalGraph: string;
+	menuCopyLink: string;
+	menuCopyPath: string;
+	localGraphLabel: string;
+	localGraphDepth: string;
+	localGraphExit: string;
 	changelogTitle: string;
 	changelogClose: string;
 	changelogVersion: string;

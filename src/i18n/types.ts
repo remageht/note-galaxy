@@ -150,6 +150,8 @@ export interface Strings {
 	settingAutoRotateSpeedDesc: string;
 	settingCoreTilt: string;
 	settingCoreTiltDesc: string;
+	settingCoreExtras: string;
+	settingCoreExtrasDesc: string;
 	settingBloomRadius: string;
 	settingBloomRadiusDesc: string;
 	settingDashboardPosition: string;

@@ -207,6 +207,7 @@ export class NoteGalaxyView extends ItemView {
 		this.blackhole = new BlackHole(this.plugin.settings.coreTheme);
 		this.blackhole.setTilt(this.plugin.settings.coreTilt);
 		this.blackhole.setStarDensity(this.plugin.settings.starDensity);
+		this.blackhole.setExtras(this.plugin.settings.coreExtras);
 		this.scene.add(this.blackhole.group);
 
 		this.jets = new QuasarJets();
@@ -1193,6 +1194,7 @@ export class NoteGalaxyView extends ItemView {
 		this.blackhole?.setTheme(s.coreTheme);
 		this.blackhole?.setTilt(s.coreTilt);
 		this.blackhole?.setStarDensity(s.starDensity);
+		this.blackhole?.setExtras(s.coreExtras);
 		if (this.camera) {
 			this.camera.fov = s.cameraFov;
 			this.camera.updateProjectionMatrix();

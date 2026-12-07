@@ -123,9 +123,8 @@ const ja: Strings = {
 	changelogClose: "Close",
 	changelogVersion: "Version",
 	changelogItems: [
-		"Search+: press Enter in the search field to fly to the next match; the match is highlighted",
-		"Right-click a note for a context menu: open, new tab, center, local graph, copy link or path",
-		"Local graph mode: explore a note's neighborhood with depth 1–4 and return to the whole graph",
+		"New cosmic companions around the core: an orbiting companion star, a debris ring and drifting nebulae",
+		"New setting “Core companions” to show or hide them",
 	],
 
 	settingsGroupGeneral: "General",
@@ -156,6 +155,8 @@ const ja: Strings = {
 	settingAutoRotateSpeedDesc: "Rotation speed when auto-rotate is on.",
 	settingCoreTilt: "Core tilt",
 	settingCoreTiltDesc: "Tilt of the black hole and accretion disk. 0 = flat, 1 = default.",
+	settingCoreExtras: "Core companions",
+	settingCoreExtrasDesc: "Companion star, debris ring and nebulae around the black hole.",
 	settingBloomRadius: "Glow spread",
 	settingBloomRadiusDesc: "How far the bloom halo spreads from bright objects.",
 	settingDashboardPosition: "Dashboard position",

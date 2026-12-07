@@ -201,6 +201,10 @@ export class BlackHole {
 	private readonly stars: THREE.Points;
 	private readonly starsMaterial: THREE.PointsMaterial;
 	private readonly tilt: THREE.Group;
+	private readonly extras = new THREE.Group();
+	private companion: THREE.Group | null = null;
+	private debris: THREE.InstancedMesh | null = null;
+	private nebulaGroup: THREE.Group | null = null;
 	private readonly starCount = 2600;
 	private readonly haloTexture: THREE.Texture;
 	private readonly starsTexture: THREE.Texture;
@@ -248,7 +252,95 @@ export class BlackHole {
 		this.starsMaterial = this.stars.material as THREE.PointsMaterial;
 		this.group.add(this.stars);
 
+		this.group.add(this.extras);
+		this.buildCompanion();
+		this.buildDebris();
+		this.buildNebulae();
+
 		this.setTheme(theme);
+	}
+
+	/** Toggles the companion star, debris ring and nebulae around the core. */
+	setExtras(visible: boolean): void {
+		this.extras.visible = visible;
+	}
+
+	private buildCompanion(): void {
+		const group = new THREE.Group();
+		const body = new THREE.Mesh(
+			new THREE.SphereGeometry(0.5, 20, 14),
+			new THREE.MeshBasicMaterial({ color: 0xcfe6ff }),
+		);
+		group.add(body);
+
+		const glow = new THREE.Sprite(
+			new THREE.SpriteMaterial({
+				map: this.starsTexture,
+				color: 0x9fc8ff,
+				transparent: true,
+				opacity: 0.85,
+				depthWrite: false,
+				blending: THREE.AdditiveBlending,
+			}),
+		);
+		glow.scale.setScalar(4.6);
+		group.add(glow);
+
+		this.companion = group;
+		this.extras.add(group);
+	}
+
+	private buildDebris(): void {
+		const count = 160;
+		const geometry = new THREE.IcosahedronGeometry(0.09, 0);
+		const material = new THREE.MeshBasicMaterial({
+			color: 0xb9a98f,
+			transparent: true,
+			opacity: 0.72,
+		});
+		const mesh = new THREE.InstancedMesh(geometry, material, count);
+		mesh.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+		mesh.frustumCulled = false;
+
+		const dummy = new THREE.Object3D();
+		for (let i = 0; i < count; i++) {
+			const angle = Math.random() * Math.PI * 2;
+			const radius = 8 + Math.random() * 6;
+			dummy.position.set(Math.cos(angle) * radius, (Math.random() - 0.5) * 0.8, Math.sin(angle) * radius);
+			dummy.rotation.set(Math.random() * 3, Math.random() * 3, Math.random() * 3);
+			dummy.scale.setScalar(0.5 + Math.random() * 1.6);
+			dummy.updateMatrix();
+			mesh.setMatrixAt(i, dummy.matrix);
+		}
+		mesh.instanceMatrix.needsUpdate = true;
+
+		this.debris = mesh;
+		this.tilt.add(mesh);
+	}
+
+	private buildNebulae(): void {
+		const group = new THREE.Group();
+		const colors = [0x8a5bff, 0x3fc7ff, 0xff7a59, 0x5bffc1];
+		for (let i = 0; i < 6; i++) {
+			const sprite = new THREE.Sprite(
+				new THREE.SpriteMaterial({
+					map: this.starsTexture,
+					color: colors[i % colors.length],
+					transparent: true,
+					opacity: 0.05,
+					depthWrite: false,
+					blending: THREE.AdditiveBlending,
+				}),
+			);
+			const angle = (i / 6) * Math.PI * 2 + 0.4;
+			const radius = 72 + (i % 3) * 24;
+			sprite.position.set(Math.cos(angle) * radius, ((i % 2) - 0.5) * 32, Math.sin(angle) * radius);
+			const scale = 58 + (i % 4) * 14;
+			sprite.scale.set(scale, scale * 0.72, 1);
+			group.add(sprite);
+		}
+		this.nebulaGroup = group;
+		this.extras.add(group);
 	}
 
 	/** 0 hides the distant starfield, 1 keeps the full default density. */
@@ -316,6 +408,18 @@ export class BlackHole {
 		// The photon ring breathes a little, like a real lensing caustic.
 		const pulse = 1 + Math.sin(time * 0.7) * 0.012;
 		this.halo.scale.setScalar(6.8 * pulse);
+
+		// Companion star on a wide orbit around the core.
+		if (this.companion) {
+			const a = time * 0.12;
+			const radius = 18;
+			this.companion.position.set(Math.cos(a) * radius, Math.sin(a * 0.7) * 2.6, Math.sin(a) * radius);
+			this.companion.rotation.y = -a;
+		}
+		// Debris ring slowly grinds around in the disk plane.
+		if (this.debris) this.debris.rotation.y = time * 0.06;
+		// Nebulae drift almost imperceptibly.
+		if (this.nebulaGroup) this.nebulaGroup.rotation.y = time * 0.004;
 	}
 
 	dispose(): void {

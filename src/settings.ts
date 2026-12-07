@@ -9,6 +9,8 @@ export interface NoteGalaxySettings {
 	coreTheme: BlackHoleTheme;
 	/** Tilt of the black hole and disk, 0 = flat, 1 = default. */
 	coreTilt: number;
+	/** Companion star, debris ring and nebulae around the core. */
+	coreExtras: boolean;
 	userName: string;
 	showDashboard: boolean;
 	dashboardPosition: "left" | "right";
@@ -54,6 +56,7 @@ export const DEFAULT_SETTINGS: NoteGalaxySettings = {
 	language: "auto",
 	coreTheme: "gargantua",
 	coreTilt: 1,
+	coreExtras: true,
 	userName: "",
 	showDashboard: false,
 	dashboardPosition: "left",
@@ -153,6 +156,11 @@ export class NoteGalaxySettingTab extends PluginSettingTab {
 						name: s.settingCoreTilt,
 						desc: s.settingCoreTiltDesc,
 						control: { key: "coreTilt", type: "slider", min: 0, max: 2, step: 0.05 },
+					},
+					{
+						name: s.settingCoreExtras,
+						desc: s.settingCoreExtrasDesc,
+						control: { key: "coreExtras", type: "toggle" },
 					},
 					{
 						name: s.settingColorMode,
@@ -372,6 +380,9 @@ export class NoteGalaxySettingTab extends PluginSettingTab {
 				break;
 			case "autoRotate":
 				settings.autoRotate = Boolean(value);
+				break;
+			case "coreExtras":
+				settings.coreExtras = Boolean(value);
 				break;
 			case "bloom":
 			case "bloomRadius":

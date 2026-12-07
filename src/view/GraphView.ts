@@ -337,10 +337,7 @@ export class NoteGalaxyView extends ItemView {
 				const active = set.has(value);
 				chip.classList.toggle("is-active", active);
 				chip.textContent = label;
-				const cnt = chips.ownerDocument.createElement("span");
-				cnt.textContent = ` (${count})`;
-				cnt.className = "ng-chip-count";
-				chip.appendChild(cnt);
+				chip.createEl("span", { cls: "ng-chip-count", text: ` (${count})` });
 				chip.title = `${label} — ${count}`;
 				chip.addEventListener("click", () => {
 					if (active) {

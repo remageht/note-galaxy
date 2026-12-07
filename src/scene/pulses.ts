@@ -36,7 +36,7 @@ export class PulseCloud {
 		this.mesh.frustumCulled = false;
 		this.mesh.count = this.links.length > 0 ? this.count : 0;
 
-		this.pulses = new Array(this.count);
+		this.pulses = new Array<PulseState>(this.count);
 		const color = new THREE.Color();
 
 		for (let i = 0; i < this.count; i++) {

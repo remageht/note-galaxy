@@ -115,10 +115,8 @@ const fr: Strings = {
 	changelogClose: "Close",
 	changelogVersion: "Version",
 	changelogItems: [
-		"Search notes directly on the graph (press /)",
-		"Hide notes without links",
-		"Keyboard shortcuts: / search, R rebuild, F reset view, Esc clear",
-		"Fixed the Exclude filter mode",
+		"Fixed the last review warnings: unhandled promise, untyped array, document.createElement",
+		"Releases now include auto-generated release notes",
 	],
 
 	settingsGroupGeneral: "General",

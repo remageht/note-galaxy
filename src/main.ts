@@ -54,7 +54,7 @@ export default class NoteGalaxyPlugin extends Plugin {
 				}
 				for (const leaf of this.app.workspace.getLeavesOfType(VIEW_TYPE_DASHBOARD)) {
 					const view = leaf.view;
-					if (view instanceof GalaxyDashboardView) view.refresh();
+					if (view instanceof GalaxyDashboardView) void view.refresh();
 				}
 			},
 		});
